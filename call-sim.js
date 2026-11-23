@@ -71,7 +71,8 @@ const CallSim = (() => {
   function open(id) {
     if (call && call.state === 'live' && call.t.id !== id && !leaveCall()) return;
     const t = (tickets || []).find(x => x.id === id); if (!t) return;
-    call = { t, state: 'ringing', turns: [], notes: '', email: '', holdSecs: 0, hold: null, muted: false, busy: false };
+    call = { t, state: 'ringing', turns: [], notes: '', emails: [], macro: null, holdSecs: 0, hold: null, muted: false, busy: false };
+    replyChannel = 'email'; usedMacro = null;
     activeTicketId = id;
     localStorage.setItem('shop_ctx', String(id));
     document.getElementById('co-view').style.display = 'none';
@@ -102,13 +103,16 @@ const CallSim = (() => {
     }
     m.innerHTML = `<div class="call-log${call.hideCaptions ? ' blur' : ''}">` + (call.turns.length ? '' : '<div class="call-hint" style="margin-top:30px;text-align:center">You\'re live. Greet the customer to start.</div>') +
       call.turns.map(x => x.who === 'hold' ? `<div class="call-holdline">⏸ ${e(x.text)}</div>` :
-        `<div class="call-turn ${x.who}"><span class="call-av">${x.who === 'agent' ? 'You' : e(ini(t.customer_name))}</span><div><div class="call-who">${x.who === 'agent' ? 'You' : e(first(t))}</div><div class="call-bub">${e(x.text)}</div></div></div>`).join('') + '</div>';
+        `<div class="call-turn ${x.who}"><span class="call-av">${x.who === 'agent' ? 'You' : e(ini(t.customer_name))}</span><div><div class="call-who">${x.who === 'agent' ? 'You' : e(first(t))}</div><div class="call-bub">${e(x.text)}</div></div></div>`).join('') +
+      (call.state === 'ended' ? `<div class="call-ended">Call ended · ${elapsed()}</div>` +
+        (call.notes ? `<div class="call-sent note"><div class="call-sent-h">Internal note</div>${e(call.notes)}</div>` : '') +
+        call.emails.map(m => `<div class="call-sent"><div class="call-sent-h">Email to ${e(t.customer_email || t.customer_name)}</div>${e(m)}</div>`).join('') : '') + '</div>';
     m.scrollTop = 1e9;
   }
   function drawControls() {
     const r = document.getElementById('reply-section'); if (!r || !call) return;
     if (call.state === 'ringing') { r.innerHTML = ''; return; }
-    if (call.state === 'ended') { drawWrap(r); return; }
+    if (call.state === 'ended') { drawWrap(); return; }
     r.innerHTML = `<div class="call-dock">
       <div class="call-ctrl"><span class="call-timer" id="call-timer">${elapsed()}</span>
         <button class="call-btn${call.muted ? ' on' : ''}" onclick="CallSim.mute()" ${call.hold ? 'disabled' : ''}>${MIC}${call.muted ? 'Unmute' : 'Mute'}</button>
@@ -122,15 +126,51 @@ const CallSim = (() => {
     </div>`;
     mic(call.busy ? 'thinking' : recOn ? 'listening' : '');
   }
-  function drawWrap(r) {
-    r.innerHTML = `<div class="call-dock"><h4 class="call-wrap-h">Wrap up the call</h4>
-      <p class="call-hint">Finish anything you promised in Shopify or Recharge now: only steps done in the simulators count. Tidy your note, write a post-call email if one is needed, then send the call for marking.</p>
-      <div class="call-notes-label">Internal note</div>
-      <textarea class="call-notes" oninput="CallSim.note(this.value)">${e(call.notes)}</textarea>
-      <div class="call-notes-label">Post-call email (optional)</div>
-      <textarea class="call-email" placeholder="Hi ${e(first(call.t))}, thanks so much for taking the time to chat today…" oninput="CallSim.email(this.value)">${e(call.email)}</textarea>
-      <div class="call-ctrl" style="margin-top:10px"><button class="call-btn pri" id="call-submit" onclick="CallSim.submit()">Send call for marking</button><button class="call-btn" onclick="CallSim.callAgain()">Call again</button><button class="call-btn" onclick="CallSim.show()">Back to calls</button></div>
-      <div id="call-result"></div></div>`;
+  // After the call, the wrap-up is the sim's real Gorgias composer (Email / Internal note,
+  // macros, formatting). Send adds the email or note; Send & Close marks the call.
+  function drawWrap() {
+    if (call.result) return drawResult();
+    renderReplySection(call.t, null);
+    const box = document.querySelector('#reply-section .reply-box'); if (!box) return;
+    const aw = box.querySelector('.actions-note-wrap'); if (aw) aw.style.display = 'none';
+    box.querySelectorAll('.channel-opt').forEach(o => { const ch = /note/.test(o.getAttribute('onclick') || '') ? 'note' : 'email'; o.setAttribute('onclick', `CallSim.channel('${ch}')`); });
+    const sb = box.querySelector('#submit-btn'); if (sb) sb.setAttribute('onclick', 'CallSim.send()');
+    const sc = box.querySelector('.send-close-btn'); if (sc) { sc.setAttribute('onclick', 'CallSim.sendClose()'); sc.id = 'call-submit'; }
+    const hint = box.querySelector('.reply-hint');
+    const msg = 'Finish anything you promised in Shopify or Recharge first: only steps done in the simulators count. Send a post-call email if one is needed, then Send & Close to have the call marked.';
+    if (hint) hint.textContent = msg;
+    else { const tb = box.querySelector('.reply-toolbar'); if (tb) tb.insertAdjacentHTML('beforeend', `<span class="reply-hint">${msg}</span>`); }
+  }
+  function channel(ch) {
+    const draft = replyGet();
+    replyChannel = ch; drawWrap();
+    if (draft) replySet(draft);
+  }
+  function addFromComposer() {
+    const text = replyGet(); if (!text) return false;
+    if (replyChannel === 'note') call.notes = (call.notes ? call.notes + '\n' : '') + text;
+    else { call.emails.push(text); if (usedMacro) call.macro = usedMacro.name; }
+    usedMacro = null;
+    return true;
+  }
+  function send() {
+    if (!addFromComposer()) { const i = document.getElementById('reply-input'); if (i) { i.style.border = '1px solid #ef4444'; i.dataset.ph = replyChannel === 'note' ? 'Write your internal note first.' : 'Write your email first.'; } return; }
+    drawConvo(); drawWrap();
+  }
+  async function sendClose() { addFromComposer(); drawConvo(); await submit(); }
+  function drawResult() {
+    const r = document.getElementById('reply-section'), res = call.result;
+    const fmt = typeof formatFeedback === 'function' ? formatFeedback : x => '<div style="white-space:pre-wrap">' + e(x) + '</div>';
+    r.innerHTML = res.scoring
+      ? `<div class="submitted-banner"><div><div class="submitted-title">Marking your call…</div><div class="submitted-sub">Marking against the call SOP and the ideal handling. This takes a few seconds.</div></div></div>`
+      : res.error
+      ? `<div class="submitted-banner"><div><div class="submitted-title">Call saved</div><div class="submitted-sub">The marking didn't come back. Try again later, or ask your trainer.</div></div></div>`
+      : `<div class="feedback-wrap" id="feedback-wrap"><div class="fb-bar"><span class="fb-bar-t">Feedback</span></div>
+           <div class="feedback-box" id="feedback-box"><div class="fb-section"><div class="fb-head">The call</div>${fmt(res.call_feedback)}</div>
+           <div class="fb-section"><div class="fb-head">Actions</div>${fmt(res.actions_feedback)}</div></div></div>
+         <div class="submitted-banner"><div><div class="submitted-title">Call marked</div><div class="submitted-sub">Scored automatically against the call SOP and the ideal handling.</div></div>
+           <div class="score-display"><div class="score-val">${res.score}/3</div><div class="score-label">Score</div></div></div>`;
+    r.insertAdjacentHTML('beforeend', `<div class="call-ctrl" style="padding:8px 16px 12px"><button class="call-btn" onclick="CallSim.callAgain()">Call again</button><button class="call-btn" onclick="CallSim.show()">Back to calls</button></div>`);
   }
   function elapsed() { if (!call || !call.started) return '0:00'; const s = Math.round(((call.ended || new Date()) - call.started) / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   function mic(state, txt) {
@@ -253,15 +293,15 @@ const CallSim = (() => {
     } catch (err) { return []; }
   }
   async function submit() {
-    const btn = document.getElementById('call-submit'); btn.disabled = true; btn.textContent = 'Marking…';
+    call.result = { scoring: true }; drawResult();
     const [shop, rc] = await Promise.all([pending('shop_actions'), pending('recharge_actions')]);
     const list = a => a.length ? a.map((x, i) => (i + 1) + '. ' + x.summary).join('\n') : null;
     const t = call.t, cat = (categories || []).find(c => c.id === t.category_id);
     const row = { trainee_id: trainee.id, ticket_id: t.id, started_at: call.started.toISOString(), ended_at: call.ended.toISOString(),
       duration_s: Math.round((call.ended - call.started) / 1000), hold_seconds: call.holdSecs, transcript: call.turns,
-      notes: call.notes || null, post_call_email: call.email || null, shopify_actions: list(shop), recharge_actions: list(rc) };
+      notes: call.notes || null, post_call_email: call.emails.length ? (call.macro ? '(Macro used: ' + call.macro + ')\n' : '') + call.emails.join('\n\n---\n\n') : null, shopify_actions: list(shop), recharge_actions: list(rc) };
     const { data: saved, error } = await db.from('call_attempts').insert(row).select().single();
-    if (error) { btn.disabled = false; btn.textContent = 'Send call for marking'; alert('Could not save the call: ' + error.message); return; }
+    if (error) { call.result = null; drawWrap(); alert('Could not save the call: ' + error.message); return; }
     if (shop.length) await db.from('shop_actions').update({ call_id: saved.id }).in('id', shop.map(a => a.id));
     if (rc.length) await db.from('recharge_actions').update({ call_id: saved.id }).in('id', rc.map(a => a.id));
     attempts.push({ id: saved.id, ticket_id: t.id, score: null });
@@ -271,13 +311,11 @@ const CallSim = (() => {
         customer_name: t.customer_name, category_name: cat ? cat.name : '', situation: situationOf(t), orders: ordersOf(t), subscription: subscriptionOf(t), ideal_response: t.ideal_response || '' })) });
       res = await r.json();
     } catch (err) { res = null; }
-    const out = document.getElementById('call-result');
-    if (!res || res.score == null) { btn.textContent = 'Saved'; if (out) out.innerHTML = '<div class="call-fb">Your call was saved but the marking didn\'t come back. Try again later, or ask your trainer.</div>'; return; }
+    if (!res || res.score == null) { call.result = { error: true }; drawResult(); return; }
     await db.from('call_attempts').update({ score: res.score, call_feedback: res.call_feedback, actions_feedback: res.actions_feedback, marked_at: new Date().toISOString() }).eq('id', saved.id);
     attempts[attempts.length - 1].score = res.score;
-    btn.style.display = 'none';
     const b = document.getElementById('td-status-badge'); if (b) { b.textContent = res.score + '/3'; b.className = 'td-status-badge ' + (typeof scoreBadgeClass === 'function' ? scoreBadgeClass(res.score) : 'badge-submitted'); }
-    if (out) out.innerHTML = `<div class="call-fb"><b>The call</b>\n${e(res.call_feedback)}</div><div class="call-fb"><b>Actions</b>\n${e(res.actions_feedback)}</div>`;
+    call.result = res; drawResult();
   }
 
   // Practice calls show in the left nav once the sim has loaded its tickets.
@@ -303,7 +341,7 @@ const CallSim = (() => {
     mute: () => { call.muted = !call.muted; if (call.muted) stopListening(); else startListening(); drawControls(); },
     captions: () => { call.hideCaptions = !call.hideCaptions; drawConvo(); drawControls(); },
     typed: () => { const i = document.getElementById('call-typein'); const v = i && i.value.trim(); if (!v) return; i.value = ''; agentSaid(v); },
-    note: v => { if (call) call.notes = v; }, email: v => { if (call) call.email = v; }, submit,
+    note: v => { if (call) call.notes = v; }, submit, channel, send, sendClose,
     isLive: () => !!(call && call.state === 'live'), leaveCall
   };
 })();

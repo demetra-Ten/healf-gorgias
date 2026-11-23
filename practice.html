@@ -942,6 +942,11 @@ body.rsz-active, body.rsz-active * { cursor: col-resize !important; user-select:
 .mp-empty { padding: 18px; color: #a3a19e; font-size: 12.5px; }
 
 /* ── Calls (call-sim.js): Gorgias Voice inside the sim ── */
+.call-ended { text-align: center; color: #a3a19e; font-size: 12px; margin: 6px 0 12px; }
+.call-sent { max-width: 720px; margin: 0 0 12px auto; background: #f5f9ff; border: 1px solid #dfe8f6; border-radius: 11px; padding: 9px 12px; white-space: pre-wrap; line-height: 1.45; }
+.call-sent.note { background: #fffaeb; border-color: #f1e3b7; }
+.call-sent-h { font-size: 11px; font-weight: 600; color: #706f6e; margin-bottom: 4px; white-space: normal; }
+html[data-theme="dark"] .call-sent { background: #18212e; border-color: #26344a; } html[data-theme="dark"] .call-sent.note { background: #2a2414; border-color: #4a3f1c; }
 .call-q { padding: 18px 22px; }
 .call-q-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .call-q-head h2 { font-size: 16px; font-weight: 600; }
@@ -3784,7 +3789,7 @@ init();
 renderCoNav();
 </script>
 <div id="rm-modal-root"></div>
-<script src="call-sim.js?v=20261124"></script>
+<script src="call-sim.js?v=20261124b"></script>
 <script>CallSim.boot();</script>
 </body>
 </html>

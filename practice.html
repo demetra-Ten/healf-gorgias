@@ -940,6 +940,65 @@ body.rsz-active, body.rsz-active * { cursor: col-resize !important; user-select:
 .mp-var { background: #deebff; color: #193065; border-radius: 4px; padding: 0 5px; font-size: 12.5px; white-space: nowrap; }
 .mp-pv-hint { margin-top: 12px; font-size: 11.5px; color: #a3a19e; }
 .mp-empty { padding: 18px; color: #a3a19e; font-size: 12.5px; }
+
+/* ── Calls (call-sim.js): Gorgias Voice inside the sim ── */
+.call-q { padding: 18px 22px; }
+.call-q-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.call-q-head h2 { font-size: 16px; font-weight: 600; }
+.call-q-head select { margin-left: auto; height: 30px; border: 1px solid #e8e5e2; border-radius: 7px; padding: 0 8px; background: #fff; font: inherit; }
+.call-q-ico { display: flex; color: #706f6e; }
+.call-q-sub { color: #706f6e; font-size: 12.5px; margin-bottom: 12px; max-width: 760px; }
+.call-q-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e8e5e2; border-radius: 10px; overflow: hidden; }
+.call-q-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: #a3a19e; padding: 9px 12px; border-bottom: 1px solid #e8e5e2; }
+.call-q-table td { padding: 9px 12px; border-bottom: 1px solid #f0ede9; font-size: 13px; }
+.call-q-table tr:last-child td { border-bottom: none; }
+.call-q-table tbody tr { cursor: pointer; } .call-q-table tbody tr:hover td { background: #faf9f7; }
+.call-q-go { display: inline-flex; align-items: center; gap: 5px; color: #00834f; font-weight: 600; }
+.call-av { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: #ece7f6; color: #644b9e; font-size: 10.5px; font-weight: 700; align-items: center; justify-content: center; margin-right: 8px; flex-shrink: 0; vertical-align: middle; }
+.call-ring { max-width: 400px; margin: 60px auto 0; background: #fff; border: 1px solid #e8e5e2; border-radius: 14px; padding: 24px; text-align: center; }
+.call-ring-av { width: 60px; height: 60px; border-radius: 50%; background: #ece7f6; color: #644b9e; font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px; animation: callring 1.2s infinite; }
+@keyframes callring { 0%,100% { box-shadow: 0 0 0 0 rgba(100,75,158,.35); } 50% { box-shadow: 0 0 0 13px rgba(100,75,158,0); } }
+.call-ring h3 { font-size: 17px; } .call-ring p { color: #706f6e; margin-top: 3px; }
+.call-btns { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+.call-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 8px; border: 1px solid #e8e5e2; background: #fff; font: inherit; font-weight: 600; cursor: pointer; color: #1b1c1d; }
+.call-btn:hover { background: #faf9f7; } .call-btn:disabled { opacity: .45; cursor: default; }
+.call-btn.go { background: #00834f; border-color: #00834f; color: #fff; }
+.call-btn.end { background: #c4231b; border-color: #c4231b; color: #fff; margin-left: auto; }
+.call-btn.pri { background: #644b9e; border-color: #644b9e; color: #fff; }
+.call-btn.on { background: #fff3df; border-color: #f3d3a3; color: #b25e09; }
+.call-hint { color: #706f6e; font-size: 12px; margin-top: 12px; }
+.call-log { padding: 6px 4px; }
+.call-log.blur .call-bub { filter: blur(5px); } .call-log.blur .call-bub:hover { filter: none; }
+.call-turn { display: flex; gap: 8px; margin-bottom: 12px; max-width: 720px; }
+.call-turn.agent { margin-left: auto; flex-direction: row-reverse; }
+.call-turn .call-av { margin-right: 0; }
+.call-turn.agent .call-av { background: #dfe8f6; color: #2d4f86; font-size: 9.5px; }
+.call-who { font-size: 11px; color: #706f6e; font-weight: 600; margin-bottom: 2px; }
+.call-turn.agent .call-who { text-align: right; }
+.call-bub { background: #fff; border: 1px solid #e8e5e2; border-radius: 11px; padding: 8px 11px; line-height: 1.45; }
+.call-turn.agent .call-bub { background: #f5f9ff; border-color: #dfe8f6; }
+.call-holdline { text-align: center; color: #b25e09; font-size: 12px; margin: 2px 0 12px; }
+.call-dock { border-top: 1px solid #e8e5e2; padding: 12px 16px; background: #fff; }
+.call-ctrl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.call-timer { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 4px; }
+.call-mic { display: flex; align-items: center; gap: 8px; margin-top: 9px; color: #706f6e; font-size: 12px; min-height: 20px; }
+.call-mic .lvl { width: 9px; height: 9px; border-radius: 50%; background: #a3a19e; flex-shrink: 0; }
+.call-mic.listening .lvl { background: #00834f; animation: callpulse 1s infinite; } .call-mic.speaking .lvl { background: #644b9e; }
+@keyframes callpulse { 50% { opacity: .3; } }
+.call-mic .interim { color: #1b1c1d; font-style: italic; }
+.call-type { display: flex; gap: 8px; margin-top: 7px; }
+.call-type input { flex: 1; height: 32px; border: 1px solid #e8e5e2; border-radius: 8px; padding: 0 10px; font: inherit; }
+.call-notes-label { font-size: 11px; font-weight: 600; color: #a3a19e; letter-spacing: .3px; text-transform: uppercase; margin: 12px 0 5px; }
+.call-notes { width: 100%; min-height: 70px; border: 1px solid #f1e3b7; background: #fffaeb; border-radius: 8px; padding: 8px 10px; resize: vertical; font: inherit; }
+.call-email { width: 100%; min-height: 110px; border: 1px solid #e8e5e2; border-radius: 8px; padding: 8px 10px; resize: vertical; font: inherit; }
+.call-wrap-h { font-size: 14px; } .call-dock .call-hint { margin-top: 3px; }
+.call-fb { background: #faf9f7; border: 1px solid #e8e5e2; border-radius: 10px; padding: 12px 14px; margin-top: 10px; white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; }
+html[data-theme="dark"] .call-q-table, html[data-theme="dark"] .call-ring, html[data-theme="dark"] .call-bub, html[data-theme="dark"] .call-dock, html[data-theme="dark"] .call-btn, html[data-theme="dark"] .call-type input, html[data-theme="dark"] .call-email, html[data-theme="dark"] .call-q-head select { background: #1a1a1a; border-color: #2e2e2e; color: #eeebe6; }
+html[data-theme="dark"] .call-turn.agent .call-bub { background: #18212e; border-color: #26344a; }
+html[data-theme="dark"] .call-notes { background: #2a2414; border-color: #4a3f1c; color: #eeebe6; }
+html[data-theme="dark"] .call-fb { background: #1f1f1f; border-color: #2e2e2e; }
+html[data-theme="dark"] .call-q-table td { border-bottom-color: #262626; } html[data-theme="dark"] .call-q-table tbody tr:hover td { background: #222; }
+html[data-theme="dark"] .call-btn.go { background: #00834f; } html[data-theme="dark"] .call-btn.end { background: #c4231b; } html[data-theme="dark"] .call-btn.pri { background: #644b9e; }
 </style>
 <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('healf_theme') || 'light');</script>
 </head>
@@ -3446,7 +3505,7 @@ async function submitReply(ticketId, andClose) {
 
   // Everything done in the Shopify sim on this ticket that is not yet part of a submission.
   const { data: pendingShop } = await db.from('shop_actions').select('*')
-    .eq('trainee_id', trainee.id).eq('ticket_id', ticketId).is('submission_id', null).order('created_at');
+    .eq('trainee_id', trainee.id).eq('ticket_id', ticketId).is('submission_id', null).is('call_id', null).order('created_at');
   const shopList = pendingShop || [];
   const shopifyActions = shopList.length ? shopList.map((a, i) => (i + 1) + '. ' + a.summary).join('\n') : null;
   const shopifyStock = await shopStockText(ticketId);
@@ -3454,7 +3513,7 @@ async function submitReply(ticketId, andClose) {
   let rcList = [];
   try {
     const { data: pendingRc, error: rcErr } = await db.from('recharge_actions').select('*')
-      .eq('trainee_id', trainee.id).eq('ticket_id', ticketId).is('submission_id', null).order('created_at');
+      .eq('trainee_id', trainee.id).eq('ticket_id', ticketId).is('submission_id', null).is('call_id', null).order('created_at');
     rcList = rcErr ? [] : (pendingRc || []);
   } catch (e) { rcList = []; }
   const rechargeActions = rcList.length ? rcList.map((a, i) => (i + 1) + '. ' + a.summary).join('\n') : null;
@@ -3725,5 +3784,7 @@ init();
 renderCoNav();
 </script>
 <div id="rm-modal-root"></div>
+<script src="call-sim.js?v=20261123"></script>
+<script>CallSim.boot();</script>
 </body>
 </html>

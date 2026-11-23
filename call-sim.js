@@ -141,16 +141,33 @@ const CallSim = (() => {
   }
 
   // ── Speech ──
+  // Best-sounding voice first: Mac Premium/Enhanced voices (downloadable in System Settings >
+  // Accessibility > Spoken Content), Edge "Natural" voices, Google's UK voices, then the classic
+  // Mac UK voices. The old robotic/novelty voices are never used. Callers rotate between the
+  // top few so they don't all sound the same.
+  const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|rocko|grandma|grandpa|eddy|flo\b|reed|sandy|shelley|fred|junior|ralph|kathy/i;
+  function voiceScore(v) {
+    let s = /en[-_]GB/i.test(v.lang) ? 50 : /^en/i.test(v.lang) ? 0 : -999;
+    if (/premium/i.test(v.name)) s += 100;
+    else if (/enhanced/i.test(v.name)) s += 80;
+    else if (/natural|neural/i.test(v.name)) s += 70;
+    else if (/^Google/i.test(v.name)) s += 60;
+    else if (/daniel|kate|serena|stephanie|oliver|arthur|martha|jamie|libby|sonia|ryan|maisie/i.test(v.name)) s += 30;
+    if (NOVELTY.test(v.name)) s -= 500;
+    return s;
+  }
   function voiceFor(t) {
-    const vs = speechSynthesis.getVoices(), gb = vs.filter(v => /en[-_]GB/i.test(v.lang)), pool = gb.length ? gb : vs.filter(v => /^en/i.test(v.lang));
-    return pool.length ? pool[Number(t.id) % pool.length] : null;
+    const vs = speechSynthesis.getVoices().map(v => ({ v, s: voiceScore(v) })).filter(x => x.s > -100).sort((a, b) => b.s - a.s);
+    if (!vs.length) return null;
+    const top = vs.filter(x => x.s >= vs[0].s - 20).slice(0, 4);
+    return top[Number(t.id) % top.length].v;
   }
   function say(text) {
     return new Promise(res => {
       stopListening();
       const u = new SpeechSynthesisUtterance(text), v = voiceFor(call.t);
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
-      u.rate = 1.02;
+      u.rate = 1;
       // Chrome sometimes never fires onend; never let that freeze the call.
       let done = false; const finish = () => { if (done) return; done = true; clearTimeout(guard); mic(''); res(); };
       const guard = setTimeout(finish, 2500 + text.split(/\s+/).length * 420);

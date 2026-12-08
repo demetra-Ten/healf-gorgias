@@ -1099,10 +1099,11 @@ html[data-theme="dark"] .call-btn.go { background: #00834f; } html[data-theme="d
           <thead>
             <tr>
               <th><input type="checkbox" class="tt-checkbox" /></th>
-              <th>Ticket ↑</th>
+              <th>Ticket</th>
+              <th>Last message ↑</th>
+              <th>Assignee team</th>
               <th>Assignee</th>
               <th>Created</th>
-              <th>Last message</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -2292,7 +2293,17 @@ function selectCategory(catId) {
 function initials(name) { return name.split(' ').map(n => n[0]).join('').substring(0,2).toUpperCase(); }
 function getSub(ticketId) { return submissions.find(s => s.ticket_id === ticketId); }
 
-function relativeTime() { return 'Today'; }
+// Dates as Gorgias's ticket list shows them: today = the time, this week = the weekday, older = 11/21/2026.
+function ggListDate(d) {
+  if (!d) return 'Today';
+  const now = new Date(), day = x => { const y = new Date(x); y.setHours(0, 0, 0, 0); return y; };
+  const ago = Math.round((day(now) - day(d)) / 86400000);
+  if (ago <= 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (ago < 7) return d.toLocaleDateString('en-US', { weekday: 'long' });
+  return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+}
+// "(3) Subject": Gorgias puts the number of messages in front of the subject.
+function ggMsgCount(t) { return parseThread(t).length + (getSub(t.id) ? 1 : 0); }
 
 function scoreDotClass(s) { return s >= 3 ? 'dot-score-3' : s == 2 ? 'dot-score-2' : 'dot-score-1'; }
 function scoreBadgeClass(s) { return s >= 3 ? 'badge-score-3' : s == 2 ? 'badge-score-2' : 'badge-score-1'; }
@@ -2326,7 +2337,7 @@ function renderTicketTable() {
   if (tA) tA.classList.toggle('active', ticketTab === 'toaction');
   if (tM) tM.classList.toggle('active', ticketTab === 'marked');
 
-  const emptyRow = msg => `<tr><td colspan="6" class="tt-empty">${msg}</td></tr>`;
+  const emptyRow = msg => `<tr><td colspan="7" class="tt-empty">${msg}</td></tr>`;
   if (!view.length) { tbody.innerHTML = emptyRow('No tickets in this category yet.'); return; }
 
   const rows = ticketTab === 'marked' ? marked : toAction;
@@ -2339,12 +2350,13 @@ function renderTicketTable() {
     return `<tr class="${isActive ? 'active-row' : ''}" onclick="openTicket(${t.id})">
       <td><input type="checkbox" class="tt-checkbox" onclick="event.stopPropagation()" /></td>
       <td>
-        <div class="tt-subject">${t.subject}</div>
+        <div class="tt-subject">${ggMsgCount(t) > 1 ? '(' + ggMsgCount(t) + ') ' : ''}${t.subject}</div>
         <div class="tt-preview">${customerMessage(t).replace(/\n/g,' ').substring(0,70)}…</div>
       </td>
+      <td class="tt-time bold">${ggListDate(sub && sub.created_at ? new Date(sub.created_at) : ticketMessageDate(t))}</td>
+      <td class="tt-assignee">${String(teamFor(t.id) || 'No team').replace(/</g, '&lt;')}</td>
       <td class="tt-assignee">${trainee.name}</td>
-      <td class="tt-time">Today</td>
-      <td class="tt-time bold">Today</td>
+      <td class="tt-time">${ggListDate(ticketMessageDate(t))}</td>
       <td><span class="tt-status-dot ${dotClass}"></span>${statusLabel}</td>
     </tr>`;
   };
@@ -2478,7 +2490,7 @@ function fmtMsgWhen(d) {
   const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   if (same(d, now)) return 'Today at ' + time;
   if (same(d, y)) return 'Yesterday at ' + time;
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + time;
+  return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });   // Gorgias: 11/03/2026
 }
 
 function renderMessages(ticket, sub) {
@@ -3433,7 +3445,7 @@ function renderCustomerSidebar(ticket) {
       return `
     <div class="cs-section">
       <div class="cs-sechdr">${ICONS.shopify}<h5>Shopify</h5>
-        <button class="sp-store" title="Open the Healf store in Shopify" onclick="openShopify('#/orders')">healf-uk \u25be</button>
+        <button class="sp-store" title="Open the Healf store in Shopify" onclick="openShopify('#/orders')">how2go \u25be</button>
         <button class="cs-collapse" title="Collapse" onclick="collapseSection(this)">${ICONS.chev}</button>
       </div>
       <div class="cs-sec-body">

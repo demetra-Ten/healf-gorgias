@@ -15,6 +15,119 @@ function sentAt(ticket) {
 
 function stripSent(text) { return String(text || '').replace(SENT_SENTINEL, ''); }
 
+// ── Recent dates (Demetra, 2026-12-08) ─────────────────────────────────────────
+// Each ticket is moved forward a whole number of weeks so the customer's message lands in the
+// last 7 days, on the same weekday ("it arrived Monday" still reads right). Everything about
+// the ticket moves with it: sent time, order history, pre-order dates, Recharge charges,
+// tracking, and the dates written in the messages and the ideal answer. It happens in memory
+// as each page loads its tickets (simShiftTicket); the stored tickets never change. The scorer
+// needs nothing: the page sends it the already-moved thread, ideal answer and stock dates.
+const SIM_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const SIM_MONTH_RE = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const SIM_DATE_RE = new RegExp([
+  '\\b(20\\d\\d)-(\\d\\d)-(\\d\\d)(?:T(\\d\\d):(\\d\\d)(?::(\\d\\d)(\\.\\d+)?)?(Z|[+-]\\d\\d:?\\d\\d)?)?',                        // 1-8   ISO
+  '\\b(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})\\b',                                                                      // 9-11  dd/mm/yyyy
+  '\\b(\\d{1,2})(st|nd|rd|th)?(\\s+)(of\\s+)?' + SIM_MONTH_RE + '\\b(?:(,?\\s+)(20\\d\\d))?',                      // 12-18 21st of June 2026
+  '\\b' + SIM_MONTH_RE + '(\\s+)(\\d{1,2})(st|nd|rd|th)?\\b(?:(,?\\s+)(20\\d\\d))?',                               // 19-24 June 21st, 2026
+  '\\b([Ii]n|[Ss]ince|[Ff]rom|[Ee]arly|[Mm]id|[Ll]ate|[Ee]nd of|[Bb]ack in|[Bb]eginning of)(\\s+)' + SIM_MONTH_RE + '\\b(?!\\s*\\d)'           // 25-27 in February
+].join('|'), 'g');
+const simPad = n => String(n).padStart(2, '0');
+const simOrd = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const simMonthIdx = w => SIM_MONTHS.findIndex(m => m.slice(0, 3) === w.slice(0, 3));
+// Same length / style as the word it replaces: "Sept" stays 4 letters, "Jun" 3, "June" full.
+function simMonthWord(orig, idx) {
+  const full = SIM_MONTHS[idx];
+  if (orig.length <= 3 && orig !== 'May') return full.slice(0, 3);
+  if (orig === 'Sept') return idx === 8 ? 'Sept' : full.slice(0, 3);
+  return full;
+}
+function simAddDays(d, n) { const x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+// A day/month with no year belongs to the year that puts it nearest the ticket's own date.
+function simNearYear(m, day, ref) {
+  let best = null;
+  for (const y of [ref.getFullYear() - 1, ref.getFullYear(), ref.getFullYear() + 1]) {
+    const d = new Date(y, m, day, 12);
+    if (!best || Math.abs(d - ref) < Math.abs(best - ref)) best = d;
+  }
+  return best;
+}
+function simShiftText(s, n, ref) {
+  if (!s || !n || typeof s !== 'string') return s;
+  ref = ref || new Date();
+  return s.replace(SIM_DATE_RE, function (all) {
+    const g = arguments;
+    if (g[1]) {   // ISO: keep the same shape (Z / +00:00 = an instant, neither = local wall time)
+      if (g[8]) { const d = new Date(all); return isNaN(d) ? all : simAddDays(d, n).toISOString(); }
+      const d = simAddDays(new Date(+g[1], +g[2] - 1, +g[3], +(g[4] || 12), +(g[5] || 0), +(g[6] || 0)), n);
+      let out = d.getFullYear() + '-' + simPad(d.getMonth() + 1) + '-' + simPad(d.getDate());
+      if (g[4]) out += 'T' + simPad(d.getHours()) + ':' + simPad(d.getMinutes()) + (g[6] ? ':' + simPad(d.getSeconds()) + (g[7] || '') : '');
+      return out;
+    }
+    if (g[9]) {   // dd/mm/yyyy
+      if (+g[10] > 12 || +g[9] > 31) return all;
+      const d = simAddDays(new Date(+g[11], +g[10] - 1, +g[9], 12), n);
+      return (g[9].length === 2 ? simPad(d.getDate()) : d.getDate()) + '/' + (g[10].length === 2 ? simPad(d.getMonth() + 1) : d.getMonth() + 1) + '/' + d.getFullYear();
+    }
+    if (g[12]) {  // 21st of June 2026
+      const day = +g[12], m = simMonthIdx(g[16]); if (day > 31 || m < 0) return all;
+      const d = simAddDays(g[18] ? new Date(+g[18], m, day, 12) : simNearYear(m, day, ref), n);
+      return (g[13] ? simOrd(d.getDate()) : d.getDate()) + g[14] + (g[15] || '') + simMonthWord(g[16], d.getMonth()) + (g[18] ? g[17] + d.getFullYear() : '');
+    }
+    if (g[19]) {  // June 21st, 2026
+      const m = simMonthIdx(g[19]), day = +g[21]; if (day > 31 || m < 0) return all;
+      const d = simAddDays(g[24] ? new Date(+g[24], m, day, 12) : simNearYear(m, day, ref), n);
+      return simMonthWord(g[19], d.getMonth()) + g[20] + (g[22] ? simOrd(d.getDate()) : (g[21][0] === '0' ? simPad(d.getDate()) : d.getDate())) + (g[24] ? g[23] + d.getFullYear() : '');
+    }
+    if (g[25]) {  // "in February": move the middle of that month
+      const m = simMonthIdx(g[27]); if (m < 0) return all;
+      const d = simAddDays(simNearYear(m, 15, ref), n);
+      return g[25] + g[26] + simMonthWord(g[27], d.getMonth());
+    }
+    return all;
+  });
+}
+// The ticket's own date: when the customer wrote, else the day after its latest order.
+function simAnchor(t) {
+  const s = sentAt(t); if (s) return s;
+  const ds = String(t.order_items || '').split('\n').filter(l => l.indexOf('@@ORDER|') === 0)
+    .map(l => (l.split('|')[4] || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)).filter(Boolean)
+    .map(m => new Date(+m[3], +m[2] - 1, +m[1], 12));
+  if (t.order_date) { const m = String(t.order_date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) ds.push(new Date(+m[3], +m[2] - 1, +m[1], 12)); }
+  if (ds.length) return simAddDays(new Date(Math.max.apply(null, ds)), 1);
+  const det = TRACKING_DETAIL[Number(t.id)];
+  if (det && det.eventDay) return simAddDays(new Date(det.eventDay + 'T12:00:00'), 1);
+  // No dates at all (some UK Delivery tickets): the made-up order date placeholderOrderDate uses, + 3 days.
+  const o = parseOrders(t)[0];
+  if (o) { const k = (Number(t.id) || 0) * 31 + String(o.number || '').length * 7; return new Date(2026, 6, 4 + k % 28, 12); }
+  return null;
+}
+function simShiftDays(t) {
+  if (!t) return 0;
+  if (t.__shift != null) return t.__shift;
+  const a = simAnchor(t); if (!a) return 0;
+  const day = x => { const d = new Date(x); d.setHours(0, 0, 0, 0); return d; };
+  const diff = Math.round((day(new Date()) - day(a)) / 86400000);
+  return diff > 0 ? 7 * Math.floor(diff / 7) : 0;
+}
+// Call once per ticket, straight after loading it. Safe to call twice.
+function simShiftTicket(t) {
+  if (!t || t.__shifted) return t;
+  const ref = simAnchor(t) || new Date(), n = simShiftDays(t);
+  t.__shift = n; t.__ref = ref; t.__shifted = true;
+  if (!n) return t;
+  ['message', 'ideal_response', 'order_items', 'subject', 'order_date', 'order_status'].forEach(k => {
+    if (typeof t[k] === 'string') t[k] = simShiftText(t[k], n, ref);
+  });
+  const det = TRACKING_DETAIL[Number(t.id)];
+  if (det && det.eventDay && !det.__shifted) {
+    const d = simAddDays(new Date(det.eventDay + 'T12:00:00'), n);
+    det.eventDay = d.getFullYear() + '-' + simPad(d.getMonth() + 1) + '-' + simPad(d.getDate()); det.__shifted = true;
+  }
+  return t;
+}
+// For dates stored alongside a ticket (e.g. shop_ticket_products.eta).
+function simShiftFor(t, s) { return t ? simShiftText(s, simShiftDays(t), t.__ref || simAnchor(t) || new Date()) : s; }
+
 const PRODUCTS_BY_ID = {
   1: "Grass Fed Whey Protein Isolate – Unflavoured (x1) — £39.99 [pre-order]\nMagnesium Glycinate (x1) — shipped",
   2: "NMN 500mg (x1) — £15.98 [pre-order]\nFree sample: Collagen sachet (x1) — £0.00",
@@ -47,7 +160,7 @@ const PRODUCTS_BY_ID = {
   38: "NAC (N-AcetylCysteine) 600mg (x1) — £29.00 [unfulfilled]\nMega EPA Forte (x1) — £29.00 [Fulfilment in Progress]"
 };
 
-function ticketProducts(t) { return (t && (t.order_items || PRODUCTS_BY_ID[t.id])) || ''; }
+function ticketProducts(t) { return (t && (t.order_items || simShiftFor(t, PRODUCTS_BY_ID[t.id]))) || ''; }
 
 function spCustomerTags(ticket, orders) {
   const t = [];
@@ -165,7 +278,7 @@ function placeholderOrderDate(t, o) {
   const det = TRACKING_DETAIL[Number(t.id)] || {};
   if (det.eventDay) { const d = new Date(det.eventDay + 'T10:00:00'); d.setDate(d.getDate() - (det.code === 'rts' ? 5 : 3)); return d; }
   const k = (Number(t.id) || 0) * 31 + String((o && o.number) || '').length * 7;
-  return new Date(2026, 6, 1 + k % 28, 9 + k % 8, (k * 13) % 60);
+  return simAddDays(new Date(2026, 6, 1 + k % 28, 9 + k % 8, (k * 13) % 60), simShiftDays(t));
 }
 // The day the order was placed: the parcel's journey runs forward from here.
 function orderPlaced(t, o) {

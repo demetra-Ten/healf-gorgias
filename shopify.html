@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase.js"></script>
-<script src="sim-shared.js?v=20261118"></script>
+<script src="sim-shared.js?v=20261208"></script>
 <style>
 /* Modelled on the live Healf admin (admin.shopify.com, Oct 2026) and Shopify's Polaris tokens. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -579,13 +579,13 @@ async function init() {
   let q = db.from('tickets').select('*').not('category_id', 'is', null);
   if (trainee.current_category_id) q = q.eq('category_id', trainee.current_category_id);
   const { data: tix } = await q;
-  tickets = tix || [];
+  tickets = (tix || []).map(simShiftTicket);   // dates moved to the last week (sim-shared.js)
   const ids = tickets.map(t => t.id);
   const [{ data: rows }] = await Promise.all([
     db.from('shop_ticket_products').select('*').in('ticket_id', ids.length ? ids : [0]),
     loadActions()
   ]);
-  stockRows = rows || [];
+  stockRows = (rows || []).map(r => Object.assign({}, r, { eta: simShiftFor(tById(r.ticket_id), r.eta) }));
   setCtx(new URLSearchParams(location.search).get('t') || localStorage.getItem('shop_ctx'));
   const n = allOrders().length;
   $('nav-orders-n').textContent = n.toLocaleString('en-GB');

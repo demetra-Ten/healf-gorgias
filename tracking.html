@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase.js"></script>
-<script src="sim-shared.js?v=20261118"></script>
+<script src="sim-shared.js?v=20261208"></script>
 <style>
 /* The courier tracking page a tracking link opens: Royal Mail or Amazon Shipping, as the
    ticket's own text says. Same story as the order and the ticket — see buildTracking(). */
@@ -71,6 +71,7 @@ const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
     location.replace('library.html?next=' + encodeURIComponent('tracking.html' + location.search)); return;
   }
   const { data: t } = await db.from('tickets').select('*').eq('id', Number(q.get('t'))).single();
+  if (t) simShiftTicket(t);
   if (!t) { document.getElementById('main').innerHTML = '<div class="empty">We couldn’t find that tracking number.</div>'; return; }
   const orders = shopBaseOrders(t);
   const o = orders.find(x => x.number === q.get('o')) || orders[0];

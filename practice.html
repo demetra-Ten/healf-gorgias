@@ -17,7 +17,7 @@
   if (new URLSearchParams(location.search).has('preview')) window.SUPABASE_STORAGE_KEY = 'healf-admin-auth';
 </script>
 <script src="supabase.js"></script>
-<script src="sim-shared.js?v=20261118"></script>
+<script src="sim-shared.js?v=20261208"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 13px; background: #fff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; color: #222; -webkit-font-smoothing: antialiased; }
@@ -1198,7 +1198,8 @@ async function shopStockText(ticketId) {
     const { data: ps } = await db.from('shop_products').select('id,title').in('id', rows.map(r => r.product_id));
     const title = id => ((ps || []).find(p => String(p.id) === String(id)) || {}).title;
     return rows.map(r => {
-      const d = (String(r.eta || '').match(/\d{1,2}\s+[A-Za-z]+\s+\d{4}/) || [])[0];
+      const t = (tickets || []).find(x => String(x.id) === String(ticketId));
+      const d = (String(simShiftFor(t, r.eta) || '').match(/\d{1,2}\s+[A-Za-z]+\s+\d{4}/) || [])[0];
       return '- ' + (title(r.product_id) || r.line_title || 'Product ' + r.product_id) + ': ' + (SHOP_STOCK_SAY[r.availability] || r.availability) +
         (r.availability === 'preorder' ? '; Preorder date: ' + (d || 'none set') : '');
     }).join('\n');
@@ -2203,7 +2204,7 @@ async function init() {
       .not('category_id', 'is', null);   // parked tickets (category_id = null) are retired and never shown
     if (!allCats) query = query.eq('category_id', trainee.current_category_id);
     const { data: tix } = await query;
-    tickets = tix || [];
+    tickets = (tix || []).map(simShiftTicket);   // dates moved to the last week (sim-shared.js)
     renderCategoryNav();   // re-render now that ticket counts are known (hides empty topics)
 
     const { data: subs } = await db.from('submissions').select('*').eq('trainee_id', trainee.id);
@@ -2241,7 +2242,7 @@ async function initPreview(id) {
     db.from('macros').select('*').order('sort_index'),
     db.from('tickets').select('*').eq('id', id)
   ]);
-  categories = catsR.data || []; macros = macrosR.data || []; tickets = tixR.data || []; submissions = [];
+  categories = catsR.data || []; macros = macrosR.data || []; tickets = (tixR.data || []).map(simShiftTicket); submissions = [];
   document.getElementById('loading').style.display = 'none';
   if (!tickets.length) {
     document.getElementById('ticket-table-view').style.display = 'none';
@@ -3559,6 +3560,7 @@ async function submitReply(ticketId, andClose) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         submission_id: data.id, ticket_id: ticketId,
+        date_shift_days: simShiftDays(ticket),   // for the record: every text sent here is already moved to the last week
         category_id: ticket.category_id,
         category_name: (categories.find(c => c.id === ticket.category_id) || {}).name || null,
         reply_text: reply, actions_text: actions,

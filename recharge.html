@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase.js"></script>
-<script src="sim-shared.js?v=20261118"></script>
+<script src="sim-shared.js?v=20261208"></script>
 <style>
 /* Modelled on Healf's live Recharge merchant portal (how2go-sp.admin.rechargeapps.com, Nov 2026).
    This is a copy of the real tool: never restyle it with the Healf Learning design. */
@@ -314,7 +314,7 @@ async function init() {
   let q = db.from('tickets').select('*').eq('category_id', 5);
   if (trainee.current_category_id && Number(trainee.current_category_id) !== 5) q = q.eq('id', -1);
   const { data: tix } = await q;
-  tickets = (tix || []).filter(t => rcModel(t, []));
+  tickets = (tix || []).map(simShiftTicket).filter(t => rcModel(t, []));
   await loadActions();
   await loadProducts(tickets.map(t => (subscribedProduct(t) || {}).productId));
   setCtx(new URLSearchParams(location.search).get('t') || localStorage.getItem('shop_ctx'));

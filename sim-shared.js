@@ -101,21 +101,27 @@ function simAnchor(t) {
   const ds = String(t.order_items || '').split('\n').filter(l => l.indexOf('@@ORDER|') === 0)
     .map(l => simParseDay(l.split('|')[4])).filter(Boolean);
   if (t.order_date) { const d = simParseDay(t.order_date); if (d) ds.push(d); }
-  if (ds.length) return simAddDays(new Date(Math.max.apply(null, ds)), 1);
+  // No sent time (UK Delivery tickets): late enough that the parcel's whole journey (up to ~5
+  // days after the order, or the day the ticket names) is already in the past.
   const det = TRACKING_DETAIL[Number(t.id)];
-  if (det && det.eventDay) return simAddDays(new Date(det.eventDay + 'T12:00:00'), 1);
+  const cands = [];
+  if (ds.length) cands.push(simAddDays(new Date(Math.max.apply(null, ds)), 6));
+  if (det && det.eventDay) cands.push(simAddDays(new Date(det.eventDay + 'T12:00:00'), 1));
+  if (cands.length) return new Date(Math.max.apply(null, cands));
   // No dates at all (some UK Delivery tickets): the made-up order date placeholderOrderDate uses, + 3 days.
   const o = parseOrders(t)[0];
-  if (o) { const k = (Number(t.id) || 0) * 31 + String(o.number || '').length * 7; return new Date(2026, 6, 4 + k % 28, 12); }
+  if (o) { const k = (Number(t.id) || 0) * 31 + String(o.number || '').length * 7; return new Date(2026, 6, 7 + k % 28, 12); }
   return null;
 }
 function simShiftDays(t) {
   if (!t) return 0;
   if (t.__shift != null) return t.__shift;
   const a = simAnchor(t); if (!a) return 0;
-  const day = x => { const d = new Date(x); d.setHours(0, 0, 0, 0); return d; };
-  const diff = Math.round((day(new Date()) - day(a)) / 86400000);
-  return diff > 0 ? 7 * Math.floor(diff / 7) : 0;
+  // Whole weeks only, and never past the current moment (no message "sent" later today).
+  const weeks = Math.floor((Date.now() - a.getTime()) / (7 * 86400000));
+  let n = weeks > 0 ? 7 * weeks : 0;
+  if (n && simAddDays(a, n) > new Date()) n -= 7;   // a clock change can tip it an hour over
+  return n;
 }
 // Call once per ticket, straight after loading it. Safe to call twice.
 function simShiftTicket(t) {

@@ -86,13 +86,21 @@ function simShiftText(s, n, ref) {
     return all;
   });
 }
+// An order header date: "30/07/2026" or "30 Jul 2026".
+function simParseDay(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], 12);
+  m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,})\.?,?\s+(\d{4})$/);
+  if (m && simMonthIdx(m[2]) >= 0) return new Date(+m[3], simMonthIdx(m[2]), +m[1], 12);
+  return null;
+}
 // The ticket's own date: when the customer wrote, else the day after its latest order.
 function simAnchor(t) {
   const s = sentAt(t); if (s) return s;
   const ds = String(t.order_items || '').split('\n').filter(l => l.indexOf('@@ORDER|') === 0)
-    .map(l => (l.split('|')[4] || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)).filter(Boolean)
-    .map(m => new Date(+m[3], +m[2] - 1, +m[1], 12));
-  if (t.order_date) { const m = String(t.order_date).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) ds.push(new Date(+m[3], +m[2] - 1, +m[1], 12)); }
+    .map(l => simParseDay(l.split('|')[4])).filter(Boolean);
+  if (t.order_date) { const d = simParseDay(t.order_date); if (d) ds.push(d); }
   if (ds.length) return simAddDays(new Date(Math.max.apply(null, ds)), 1);
   const det = TRACKING_DETAIL[Number(t.id)];
   if (det && det.eventDay) return simAddDays(new Date(det.eventDay + 'T12:00:00'), 1);

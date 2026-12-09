@@ -1092,7 +1092,7 @@ html[data-theme="dark"] .call-btn.go { background: #00834f; } html[data-theme="d
       </div>
       <div class="ttv-tabs">
         <button class="ttv-tab active" id="tab-toaction" onclick="switchTicketTab('toaction')">To action <span class="ttv-tab-count" id="count-toaction">0</span></button>
-        <button class="ttv-tab" id="tab-marked" onclick="switchTicketTab('marked')">Marked <span class="ttv-tab-count" id="count-marked">0</span></button>
+        <button class="ttv-tab" id="tab-marked" onclick="switchTicketTab('marked')"><span id="tab-marked-label">Marked</span> <span class="ttv-tab-count" id="count-marked">0</span></button>
       </div>
       <div class="ticket-table-wrap">
         <table class="ticket-table">
@@ -1239,6 +1239,14 @@ let contactReasons = JSON.parse(localStorage.getItem('healf_contact_reasons') ||
 // with a second account is to record their other email here, so trainees need
 // somewhere to actually do it.
 let customerNotes = JSON.parse(localStorage.getItem('healf_customer_notes') || '{}');
+
+// ── AI feedback switch ─────────────────────────────────────────────────────
+// Off while the marking is being reworked: trainees see that their reply was
+// submitted and nothing else, so they are not acting on feedback that is not yet
+// good enough. Scoring still runs and is still stored, so there is data to work
+// from — it is only hidden from the trainee. A trainer's own note and score are
+// NOT affected and still show. Set to true to turn it back on.
+const SHOW_AI_FEEDBACK = false;
 // Which team the ticket has been assigned to. Several SOPs end in a handover —
 // escalations, chargebacks, wholesale — so trainees need to be able to do it.
 let teamAssignments = JSON.parse(localStorage.getItem('healf_teams') || '{}');
@@ -1969,6 +1977,13 @@ function initResizers() {
 }
 initResizers();
 
+// "Marked" is the wrong word while nothing is being auto-marked. The tab is on
+// the list view, so this has to run at load, not when a ticket is opened.
+(function () {
+  const lbl = document.getElementById('tab-marked-label');
+  if (lbl && !SHOW_AI_FEEDBACK) lbl.textContent = 'Submitted';
+})();
+
 // ── First-login walkthrough ────────────────────────────────────────────────
 // Spotlights the real interface instead of describing it on a separate page.
 // Two parts: the ticket list runs on first login, the ticket itself runs the
@@ -2315,13 +2330,18 @@ function switchTicketTab(tab) { ticketTab = tab; renderTicketTable(); }
 // corrected score (and her note if she left one), not the model's original.
 function effScore(sub) {
   if (!sub) return null;
-  return (sub.trainer_score != null && sub.trainer_score !== '') ? Number(sub.trainer_score)
-       : (sub.score != null ? Number(sub.score) : null);
+  const t = (sub.trainer_score != null && sub.trainer_score !== '') ? Number(sub.trainer_score) : null;
+  // With AI feedback off, only a mark Demetra has actually given counts. Every
+  // score badge in the trainee app is gated on this, so they all go quiet at once.
+  if (!SHOW_AI_FEEDBACK) return t;
+  return t != null ? t : (sub.score != null ? Number(sub.score) : null);
 }
 function renderTicketTable() {
   const tbody = document.getElementById('ticket-tbody');
   const view = (activeCatFilter == null) ? tickets : tickets.filter(t => t.category_id === activeCatFilter);
-  const isMarked = t => effScore(getSub(t.id)) != null;
+  // Nothing is auto-marked while AI feedback is off, so a ticket counts as done
+  // once it has been answered — otherwise everything would pile up in To action.
+  const isMarked = t => SHOW_AI_FEEDBACK ? effScore(getSub(t.id)) != null : getSub(t.id) != null;
   const marked = view.filter(isMarked);
   const toAction = view.filter(t => !isMarked(t));
 
@@ -2746,7 +2766,7 @@ function toggleFeedback() {
 function renderReplySection(ticket, sub) {
   const section = document.getElementById('reply-section');
   if (sub) {
-    if (sub.scoring) {
+    if (sub.scoring && SHOW_AI_FEEDBACK) {
       section.innerHTML = `
         <div class="submitted-banner">
           <div>
@@ -2773,10 +2793,12 @@ function renderReplySection(ticket, sub) {
     const tBlock = tNote
       ? `<div class="fb-section fb-trainer"><div class="fb-head">From your trainer</div>${formatFeedback(tNote)}</div>`
       : '';
-    const fbBody = scored
-      ? tBlock + `<div class="fb-section"><div class="fb-head">Response</div>${formatFeedback(rf)}</div>
-         <div class="fb-section"><div class="fb-head">Actions</div>${formatFeedback(af)}</div>`
-      : (sub.feedback ? `<strong>Trainer feedback:</strong>${formatFeedback(sub.feedback)}` : tBlock);
+    const fbBody = !SHOW_AI_FEEDBACK
+      ? tBlock                                   // a trainer's own note still shows
+      : (scored
+          ? tBlock + `<div class="fb-section"><div class="fb-head">Response</div>${formatFeedback(rf)}</div>
+             <div class="fb-section"><div class="fb-head">Actions</div>${formatFeedback(af)}</div>`
+          : (sub.feedback ? `<strong>Trainer feedback:</strong>${formatFeedback(sub.feedback)}` : tBlock));
     const fbHtml = fbBody
       ? `<div class="feedback-wrap${feedbackCollapsed ? ' collapsed' : ''}" id="feedback-wrap">
            <div class="fb-bar" onclick="toggleFeedback()" title="Click to collapse or expand">
@@ -2792,7 +2814,9 @@ function renderReplySection(ticket, sub) {
       <div class="submitted-banner">
         <div>
           <div class="submitted-title">Reply submitted</div>
-          <div class="submitted-sub">${scored ? (sub.trainer_score != null && sub.trainer_score !== '' ? 'Reviewed by your trainer.' : 'Scored automatically against the ideal handling.') : (sub.scoreError ? 'Saved, but auto-scoring couldn\'t run just now.' : 'Awaiting review.')}</div>
+          <div class="submitted-sub">${!SHOW_AI_FEEDBACK
+            ? (scored ? 'Reviewed by your trainer.' : 'Saved. Your trainer will review this with you.')
+            : (scored ? (sub.trainer_score != null && sub.trainer_score !== '' ? 'Reviewed by your trainer.' : 'Scored automatically against the ideal handling.') : (sub.scoreError ? 'Saved, but auto-scoring couldn\'t run just now.' : 'Awaiting review.'))}</div>
         </div>
         ${scored ? `<div class="score-display"><div class="score-val">${effScore(sub)}/3</div><div class="score-label">${sub.trainer_score != null && sub.trainer_score !== '' ? 'Trainer score' : 'Score'}</div></div>` : ''}
       </div>`;
@@ -3562,8 +3586,11 @@ async function submitReply(ticketId, andClose) {
   data.scoring = true;
   renderReplySection(ticket, data);
   const badge = document.getElementById('td-status-badge');
-  badge.textContent = 'Scoring…';
+  badge.textContent = SHOW_AI_FEEDBACK ? 'Scoring…' : 'Submitted';
   badge.className = 'td-status-badge badge-submitted';
+  // Nothing is shown back to them, so don't make them wait on the scoring call.
+  // It still runs below and n8n still writes the score for Demetra to work from.
+  if (!SHOW_AI_FEEDBACK) renderTicketTable();
 
   // Auto-score via the n8n webhook
   try {
